@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+publish/
+release/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local artifacts
+*.zip
