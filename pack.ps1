@@ -42,12 +42,17 @@ $zip = Join-Path $output "ThemeToggleTray-v$Version-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $exe -DestinationPath $zip
 
-$hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+$exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash
+$zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash
 Remove-Item $stage -Recurse -Force
 
 Write-Host ''
-Write-Host "ZIP    : $zip" -ForegroundColor Green
-Write-Host ("size   : {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
-Write-Host "SHA256 : $hash"
+Write-Host "ZIP        : $zip" -ForegroundColor Green
+Write-Host ("size       : {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
+# Publish the ZIP hash: that is what people download. The exe hash is for anyone verifying the
+# extracted binary. Note the ZIP hash changes on every pack even for identical input, because
+# Compress-Archive stores timestamps.
+Write-Host "SHA256 zip : $zipHash"
+Write-Host "SHA256 exe : $exeHash"
 Write-Host ''
 Write-Host 'Attach the ZIP to a GitHub Release - do not commit it.' -ForegroundColor Yellow
