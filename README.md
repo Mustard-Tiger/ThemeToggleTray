@@ -18,14 +18,14 @@ No admin rights needed. Everything it touches is per-user.
 
 Download the ZIP from [Releases](../../releases), unblock it, and run `ThemeToggleTray.exe`.
 
-Two things to know:
+Run it from anywhere — the first time you tick *Start with Windows*, it copies itself to
+`%LOCALAPPDATA%\ThemeToggleTray\` and restarts from there, so the startup entry can't be broken by
+later tidying up your `Downloads` folder. You can then delete the copy you originally ran.
 
-- **Put the exe somewhere permanent first** (e.g. `%LOCALAPPDATA%\ThemeToggleTray\`) *before*
-  ticking *Start with Windows*. The startup entry records wherever the exe currently sits, so
-  ticking it while the exe is still in `Downloads\` will pin it there.
-- The exe is unsigned, so SmartScreen will warn on first run: **More info → Run anyway**.
+The exe is unsigned, so SmartScreen will warn on first run: **More info → Run anyway**.
 
-To uninstall: right-click → *Exit*, untick *Start with Windows* first, then delete the exe.
+To uninstall: untick *Start with Windows*, then right-click → *Exit*, then delete
+`%LOCALAPPDATA%\ThemeToggleTray\`.
 
 ## How it works
 

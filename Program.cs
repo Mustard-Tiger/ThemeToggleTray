@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
@@ -13,11 +14,24 @@ static class Program
     [STAThread]
     static void Main()
     {
-        using var single = new Mutex(true, @"Local\ThemeToggleTray", out bool isFirstInstance);
-        if (!isFirstInstance) return;
+        // Wait briefly rather than bailing out immediately: when the app relaunches itself from its
+        // install location, the outgoing instance still holds the mutex for a moment.
+        using var single = new Mutex(false, @"Local\ThemeToggleTray");
 
-        ApplicationConfiguration.Initialize();
-        Application.Run(new TrayContext());
+        bool acquired;
+        try { acquired = single.WaitOne(TimeSpan.FromSeconds(5)); }
+        catch (AbandonedMutexException) { acquired = true; }
+        if (!acquired) return;
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new TrayContext());
+        }
+        finally
+        {
+            single.ReleaseMutex();
+        }
     }
 }
 
@@ -100,6 +114,42 @@ readonly record struct SwitchTargets(bool Apps, bool System)
             !properties.TryGetProperty(name, out var property)
             || !property.TryGetProperty("value", out var value)
             || value.ValueKind != JsonValueKind.False;
+    }
+}
+
+/// <summary>
+/// Keeps the exe somewhere permanent. The startup entry records an absolute path, so enabling it
+/// while running from a throwaway location would leave a broken entry the moment that folder is
+/// tidied up.
+/// </summary>
+static class SelfInstall
+{
+    public static string CurrentExe => Environment.ProcessPath ?? Application.ExecutablePath;
+
+    public static string InstallDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThemeToggleTray");
+
+    public static string InstalledExe => Path.Combine(InstallDirectory, "ThemeToggleTray.exe");
+
+    public static bool IsInstalled =>
+        string.Equals(Path.GetFullPath(CurrentExe), InstalledExe, StringComparison.OrdinalIgnoreCase);
+
+    public static bool TryInstall(out string error)
+    {
+        try
+        {
+            Directory.CreateDirectory(InstallDirectory);
+            // Safe despite running from it: Windows permits an executing image to be read.
+            // Overwriting is safe too, since the mutex guarantees no other instance is running.
+            File.Copy(CurrentExe, InstalledExe, overwrite: true);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 }
 
@@ -336,22 +386,53 @@ sealed class TrayContext : ApplicationContext
 
     void OnDisplaySettingsChanged(object? sender, EventArgs e) => RefreshOnUiThread();
 
-    static string ExePath => Environment.ProcessPath ?? Application.ExecutablePath;
-
     static bool IsStartupEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
         return key?.GetValue(RunValue) is string;
     }
 
-    void ToggleStartup()
+    static void SetStartupPath(string exe)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        key.SetValue(RunValue, $"\"{exe}\"", RegistryValueKind.String);
+    }
 
-        if (_startupItem.Checked) key.DeleteValue(RunValue, throwOnMissingValue: false);
-        else key.SetValue(RunValue, $"\"{ExePath}\"", RegistryValueKind.String);
+    void ToggleStartup()
+    {
+        if (_startupItem.Checked)
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            key.DeleteValue(RunValue, throwOnMissingValue: false);
+            _startupItem.Checked = false;
+            return;
+        }
 
-        _startupItem.Checked = !_startupItem.Checked;
+        if (SelfInstall.IsInstalled)
+        {
+            SetStartupPath(SelfInstall.CurrentExe);
+            _startupItem.Checked = true;
+            return;
+        }
+
+        // Running from wherever it was unzipped to. Move somewhere permanent before recording a
+        // startup path, then hand over to the installed copy.
+        if (!SelfInstall.TryInstall(out string error))
+        {
+            MessageBox.Show($"Could not install to:\n\n{SelfInstall.InstallDirectory}\n\n{error}",
+                "ThemeToggleTray", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        SetStartupPath(SelfInstall.InstalledExe);
+
+        MessageBox.Show(
+            $"ThemeToggleTray has been copied to:\n\n{SelfInstall.InstalledExe}\n\n"
+            + "It now runs from there, so the copy you started can be deleted.",
+            "ThemeToggleTray", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        Process.Start(SelfInstall.InstalledExe);
+        ExitThread();
     }
 
     protected override void Dispose(bool disposing)
