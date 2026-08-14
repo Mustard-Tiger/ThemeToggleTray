@@ -39,8 +39,11 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXIT
 $exe = Join-Path $stage 'ThemeToggleTray.exe'
 $zip = Join-Path $output "ThemeToggleTray-v$Version-win-x64.zip"
 
+# README ships alongside the exe so the SmartScreen and startup notes travel with the download.
+Copy-Item (Join-Path $root 'README.md') $stage -Force
+
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path $exe -DestinationPath $zip
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 
 $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash
 $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash
